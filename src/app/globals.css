@@ -18,6 +18,9 @@ body { margin: 0; background: #040b16; color: #e6f4fb; font-family: Inter, ui-sa
 
 .glass { background: linear-gradient(180deg, rgba(20,48,82,.55), rgba(8,22,40,.65)); border: 1px solid rgba(120,210,255,.16); backdrop-filter: blur(10px); }
 
+@keyframes screen-arrive { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }
+.welcome-card, .experience-entry { animation: screen-arrive .45s ease-out both; }
+
 /* ---------- Vibration (event) ---------- */
 @keyframes shake { 0%,100% { transform: translate(0,0) } 10% { transform: translate(-2px,1px) } 20% { transform: translate(2px,-1px) } 30% { transform: translate(-1px,-2px) } 40% { transform: translate(2px,2px) } 50% { transform: translate(-2px,0) } 60% { transform: translate(1px,2px) } 70% { transform: translate(-1px,-1px) } 80% { transform: translate(2px,1px) } 90% { transform: translate(-2px,-1px) } }
 .vibration .shake-target { animation: shake .25s linear infinite; }
