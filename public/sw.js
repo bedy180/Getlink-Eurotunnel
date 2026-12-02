@@ -1,42 +1,41 @@
-const CACHE = 'channel-crossing-shell-v3';
-const IS_LOCAL_DEV = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
+// Service worker for Channel Crossing. Registered in production builds only
+// (see ChannelCrossing.tsx); `next dev` unregisters it and clears its caches.
+const CACHE = 'channel-crossing-shell-v4';
+const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png'];
+
+// Cache every hashed Next.js asset referenced by an HTML document, so a page
+// that has been revalidated can always restart offline with its own chunks.
+async function precacheAssetsFrom(cache, html) {
+  const assets = [...new Set([...html.matchAll(/(?:src|href)=["']([^"']*\/_next\/static\/[^"']+)["']/g)]
+    .map((match) => new URL(match[1], self.location.origin).href))];
+  await Promise.all(assets.map(async (asset) => {
+    if (await cache.match(asset)) return;
+    try {
+      const response = await fetch(asset);
+      if (response.ok) await cache.put(asset, response);
+    } catch { /* Retried on the next revalidation or runtime fetch. */ }
+  }));
+}
 
 self.addEventListener('install', (event) => {
-  if (IS_LOCAL_DEV) {
-    event.waitUntil(self.skipWaiting());
-    return;
-  }
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     const response = await fetch('/', { cache: 'reload' });
     if (!response.ok) throw new Error('Unable to cache the Channel Crossing app shell.');
-    await cache.put('/', response.clone());
-
-    // Pre-cache the JS and CSS referenced by the page so its first offline
-    // reload works, even before the service worker has seen an earlier reload.
-    const html = await response.text();
-    const assets = [...html.matchAll(/(?:src|href)=["']([^"']*\/_next\/static\/[^"']+)["']/g)]
-      .map((match) => new URL(match[1], self.location.origin).href);
-    await Promise.all(assets.map(async (asset) => {
+    const html = await response.clone().text();
+    await cache.put('/', response);
+    await precacheAssetsFrom(cache, html);
+    await Promise.all(SHELL.slice(1).map(async (path) => {
       try {
-        const assetResponse = await fetch(asset);
-        if (assetResponse.ok) await cache.put(asset, assetResponse);
-      } catch { /* The route remains available; uncached optional assets can retry later. */ }
+        const res = await fetch(path, { cache: 'reload' });
+        if (res.ok) await cache.put(path, res);
+      } catch { /* Optional shell file. */ }
     }));
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', (event) => {
-  if (IS_LOCAL_DEV) {
-    event.waitUntil((async () => {
-      const keys = await caches.keys();
-      await Promise.all(keys.filter((key) => key.startsWith('channel-crossing-shell-')).map((key) => caches.delete(key)));
-      await self.registration.unregister();
-      await self.clients.claim();
-    })());
-    return;
-  }
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((key) => key.startsWith('channel-crossing-shell-') && key !== CACHE).map((key) => caches.delete(key)));
@@ -45,26 +44,27 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Never serve cached HTML or build assets from a production worker on localhost.
-  if (IS_LOCAL_DEV) return;
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  if (request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '')) {
+  // Navigations: serve the cached shell immediately, refresh it (and its
+  // chunks) in the background. Any same-origin navigation falls back to the shell.
+  if (request.mode === 'navigate') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match('/');
-      if (cached) {
-        fetch(request).then((response) => {
-          if (response.ok) cache.put('/', response.clone());
-        }).catch(() => undefined);
-        return cached;
-      }
-      try {
-        const response = await fetch(request);
-        if (response.ok) await cache.put('/', response.clone());
+      const refresh = fetch('/', { cache: 'no-cache' }).then(async (response) => {
+        if (response.ok) {
+          const html = await response.clone().text();
+          await precacheAssetsFrom(cache, html); // chunks first, then swap the HTML
+          await cache.put('/', response.clone());
+        }
         return response;
+      });
+      if (cached) { event.waitUntil(refresh.catch(() => undefined)); return cached; }
+      try {
+        return await refresh;
       } catch {
         return new Response('Channel Crossing is not available offline yet. Open the app once while online to prepare offline access.', {
           status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
@@ -74,7 +74,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/_next/static/')) {
+  // Hashed build assets and static shell files: cache first, populate on miss.
+  if (url.pathname.startsWith('/_next/static/') || SHELL.includes(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match(request);
