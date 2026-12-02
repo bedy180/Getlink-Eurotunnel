@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CrossingEvent, Language, NetworkState } from '@/data/crossingData';
+import type { Language, NetworkState } from '@/data/crossingData';
 import { TRIP_SECONDS } from '@/data/crossingData';
 
-type StoredState = { startedAt: number | null; elapsedBeforePause: number; language: Language; dark: boolean; reduceMotion: boolean; simulatedNetwork: NetworkState | null; languageOverride: Language | null; darkOverride: boolean | null };
-const KEY = 'channel-crossing-state-v1';
-const defaults: StoredState = { startedAt: null, elapsedBeforePause: 0, language: 'fr', dark: false, reduceMotion: false, simulatedNetwork: null, languageOverride: null, darkOverride: null };
+type StoredState = { startedAt: number | null; language: Language; dark: boolean; reduceMotion: boolean; simulatedNetwork: NetworkState | null };
+const KEY = 'channel-crossing-state-v2';
+const defaults: StoredState = { startedAt: null, language: 'fr', dark: false, reduceMotion: false, simulatedNetwork: null };
 
+/** Crossing state kept on the device: language, theme, live timer, simulated network. Works with no connection at all. */
 export function useChannelCrossing() {
   const [stored, setStored] = useState<StoredState>(defaults);
   const [ready, setReady] = useState(false);
@@ -16,10 +17,12 @@ export function useChannelCrossing() {
   const [vibrating, setVibrating] = useState(false);
 
   useEffect(() => {
+    let next = { ...defaults, reduceMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches };
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) setStored({ ...defaults, ...JSON.parse(raw) });
+      if (raw) next = { ...next, ...JSON.parse(raw) };
     } catch { /* Keep the in-memory defaults if storage is unavailable. */ }
+    setStored(next);
     setBrowserOnline(navigator.onLine);
     setReady(true);
   }, []);
@@ -33,39 +36,34 @@ export function useChannelCrossing() {
     window.addEventListener('online', online); window.addEventListener('offline', offline);
     return () => { window.removeEventListener('online', online); window.removeEventListener('offline', offline); };
   }, []);
-  useEffect(() => { const id = window.setInterval(() => setTick(Date.now()), 1000); return () => window.clearInterval(id); }, []);
+  useEffect(() => {
+    if (!stored.startedAt) return;
+    const id = window.setInterval(() => setTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [stored.startedAt]);
 
-  const elapsed = Math.min(TRIP_SECONDS, stored.elapsedBeforePause + (stored.startedAt ? Math.max(0, (tick - stored.startedAt) / 1000) : 0));
-  const progress = Math.min(100, (elapsed / TRIP_SECONDS) * 100);
+  const elapsed = stored.startedAt ? Math.min(TRIP_SECONDS, Math.max(0, (tick - stored.startedAt) / 1000)) : 0;
+  const progress = elapsed / TRIP_SECONDS;
   const network: NetworkState = !browserOnline ? 'offline' : stored.simulatedNetwork ?? 'online';
   const patch = useCallback((changes: Partial<StoredState>) => setStored((current) => ({ ...current, ...changes })), []);
-  useEffect(() => {
-    const automaticLanguage: Language = progress >= 82 ? 'en' : 'fr';
-    const automaticDark = progress >= 22 && progress < 80;
-    setStored((current) => {
-      const language = current.languageOverride ?? automaticLanguage;
-      const dark = current.darkOverride ?? automaticDark;
-      return current.language === language && current.dark === dark ? current : { ...current, language, dark };
-    });
-  }, [progress]);
-  const start = useCallback(() => { if (!stored.startedAt) patch({ startedAt: Date.now() }); }, [patch, stored.startedAt]);
-  const reset = useCallback(() => patch({ startedAt: null, elapsedBeforePause: 0, language: 'fr', dark: false, languageOverride: null, darkOverride: null }), [patch]);
-  const scrubTo = useCallback((percent: number) => {
-    const elapsedBeforePause = Math.max(0, Math.min(TRIP_SECONDS, (percent / 100) * TRIP_SECONDS));
-    patch({ elapsedBeforePause, startedAt: stored.startedAt ? Date.now() : null });
-    setTick(Date.now());
-  }, [patch, stored.startedAt]);
-  const setNetwork = useCallback((simulatedNetwork: NetworkState | null) => patch({ simulatedNetwork }), [patch]);
-  const toggleMotion = useCallback(() => patch({ reduceMotion: !stored.reduceMotion }), [patch, stored.reduceMotion]);
-  const runEvent = useCallback((event: CrossingEvent) => {
-    if (event === 'vibration') { if (!stored.reduceMotion) { setVibrating(true); window.setTimeout(() => setVibrating(false), 3000); } }
-    if (event === 'tunnel_dark') patch({ dark: true, darkOverride: true });
-    if (event === 'uk_control') patch({ language: 'en', languageOverride: 'en' });
-    if (event === 'french_side') patch({ language: 'fr', languageOverride: 'fr', dark: false, darkOverride: false });
-  }, [patch, stored.reduceMotion]);
-  const useAutomaticMilestones = useCallback(() => patch({ languageOverride: null, darkOverride: null, language: progress >= 82 ? 'en' : 'fr', dark: progress >= 22 && progress < 80 }), [patch, progress]);
   const remainingSeconds = Math.max(0, Math.ceil(TRIP_SECONDS - elapsed));
   const timeLabel = useMemo(() => `${Math.floor(remainingSeconds / 60).toString().padStart(2, '0')}:${(remainingSeconds % 60).toString().padStart(2, '0')}`, [remainingSeconds]);
+  const shake = useCallback(() => {
+    if (stored.reduceMotion) return;
+    setVibrating(true);
+    window.setTimeout(() => setVibrating(false), 2600);
+  }, [stored.reduceMotion]);
 
-  return { ready, language: stored.language, dark: stored.dark, reduceMotion: stored.reduceMotion, hasMilestoneOverrides: stored.languageOverride !== null || stored.darkOverride !== null, network, vibrating, elapsed, progress, timeLabel, started: !!stored.startedAt, start, reset, scrubTo, setNetwork, toggleMotion, runEvent, useAutomaticMilestones, setLanguage: (language: Language) => patch({ language, languageOverride: language }), setDark: (dark: boolean) => patch({ dark, darkOverride: dark }) };
+  return {
+    ready, network, browserOnline, vibrating, elapsed, progress, timeLabel,
+    language: stored.language, dark: stored.dark, reduceMotion: stored.reduceMotion, simulatedNetwork: stored.simulatedNetwork,
+    started: !!stored.startedAt,
+    start: useCallback(() => { setTick(Date.now()); patch({ startedAt: Date.now() }); }, [patch]),
+    stop: useCallback(() => patch({ startedAt: null }), [patch]),
+    shake,
+    setNetwork: useCallback((simulatedNetwork: NetworkState | null) => patch({ simulatedNetwork }), [patch]),
+    toggleMotion: useCallback(() => patch({ reduceMotion: !stored.reduceMotion }), [patch, stored.reduceMotion]),
+    setLanguage: useCallback((language: Language) => patch({ language }), [patch]),
+    setDark: useCallback((dark: boolean) => patch({ dark }), [patch]),
+  };
 }

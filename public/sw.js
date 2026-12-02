@@ -1,6 +1,6 @@
 // Service worker for Channel Crossing. Registered in production builds only
-// (see ChannelCrossing.tsx); `next dev` unregisters it and clears its caches.
-const CACHE = 'channel-crossing-shell-v4';
+// (see Experience.tsx); `next dev` unregisters it and clears its caches.
+const CACHE = 'channel-crossing-shell-v5';
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/images/leshuttle-depot.jpg', '/images/eurotunnel-portal.jpg', '/images/leshuttle-9802-pantograph.jpg', '/images/leshuttle-terminal.jpg', '/images/leshuttle-vehicle-shuttle.jpg', '/images/channel-route-map.jpg', '/images/leshuttle-carriage-interior.jpg'];
 
 // Cache every hashed Next.js asset referenced by an HTML document, so a page

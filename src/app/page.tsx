@@ -1,3 +1,3 @@
-import { ChannelCrossing } from '@/components/channel-crossing/ChannelCrossing';
+import { Experience } from '@/components/experience/Experience';
 
-export default function Home() { return <ChannelCrossing />; }
+export default function Home() { return <Experience />; }
