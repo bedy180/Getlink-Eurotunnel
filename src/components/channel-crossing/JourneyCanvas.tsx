@@ -72,7 +72,7 @@ export function JourneyCanvas({ mode, progress, reduceMotion, dark, language, is
         ctx.fillStyle = 'rgba(4,12,23,.62)'; ctx.fillRect(16, 16, 190, 58);
         ctx.fillStyle = '#d9f6ff'; ctx.font = '600 11px ui-monospace, monospace';
         ctx.fillText('25 kV  ·  LeShuttle', 28, 39); ctx.fillStyle = '#91bac8';
-        ctx.fillText(s.reduceMotion ? 'STATIC VIEW' : '140 km/h  ·  TUNNEL POV', 28, 58);
+        ctx.fillText(s.reduceMotion ? (s.language === 'fr' ? 'VUE FIXE' : 'STATIC VIEW') : '140 km/h  ·  TUNNEL POV', 28, 58);
       } else {
         // Dark cabin shell, inset window, then a legible passenger telemetry panel.
         ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, w, h);

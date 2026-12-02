@@ -51,6 +51,8 @@ export function ChannelCrossing() {
 
   const [toastKey, setToastKey] = useState(0);
 
+  const [toastVisible, setToastVisible] = useState(false);
+
   const [camera, setCamera] = useState<'pov' | 'profile' | 'cabin'>('pov');
 
   const [cameraReady, setCameraReady] = useState(false);
@@ -64,6 +66,8 @@ export function ChannelCrossing() {
   const [stillProgress, setStillProgress] = useState(crossing.progress);
 
   const wasReducedMotion = useRef(false);
+
+  const previousNetwork = useRef<NetworkState | null>(null);
 
   useEffect(() => {
 
@@ -182,13 +186,42 @@ export function ChannelCrossing() {
 
   useEffect(() => {
 
-    if (!toast) return;
+    if (!toast) { setToastVisible(false); return; }
+    setToastVisible(false);
+    const frame = window.requestAnimationFrame(() => setToastVisible(true));
+    let removeTimeout = 0;
+    const timeout = window.setTimeout(() => {
+      setToastVisible(false);
+      removeTimeout = window.setTimeout(() => setToast(''), crossing.reduceMotion ? 0 : 300);
+    }, 3000);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timeout);
+      window.clearTimeout(removeTimeout);
+    };
 
-    const timeout = window.setTimeout(() => setToast(''), 5000);
+  }, [toastKey, toast, crossing.reduceMotion]);
 
-    return () => window.clearTimeout(timeout);
+  useEffect(() => {
+    if (!crossing.ready) return;
+    const previous = previousNetwork.current;
+    previousNetwork.current = crossing.network;
+    if (previous === null || previous === crossing.network) return;
 
-  }, [toastKey, toast]);
+    const message = crossing.network === 'offline'
+      ? (crossing.language === 'fr'
+        ? 'Connexion interrompue. Le voyage continue hors ligne ; les activités et vos données restent disponibles sur cet appareil.'
+        : 'Connection lost. The crossing continues offline; activities and your data remain available on this device.')
+      : crossing.network === 'degraded'
+        ? (crossing.language === 'fr'
+          ? 'Connexion faible. Le voyage continue normalement et reste disponible hors ligne.'
+          : 'Weak connection. The crossing continues as usual and remains available offline.')
+        : (crossing.language === 'fr'
+          ? 'Connexion rétablie. Vous pouvez poursuivre votre voyage.'
+          : 'Connection restored. You can carry on with your journey.');
+    setToast(message);
+    setToastKey((key) => key + 1);
+  }, [crossing.language, crossing.network, crossing.ready]);
 
   if (!crossing.ready) return <main className="crossing-shell" aria-busy="true" />;
 
@@ -236,6 +269,9 @@ export function ChannelCrossing() {
 
   const elapsedMin = Math.floor(crossing.elapsed / 60);
 
+  // Use one formatted value everywhere the remaining time is shown.
+  const remainingTime = crossing.timeLabel;
+
   const netTone = offline ? 'border-amber-400/40 bg-amber-400/10 text-amber-200' : crossing.network === 'degraded' ? 'border-yellow-300/40 bg-yellow-300/10 text-yellow-100' : 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200';
 
   const telemetry = [
@@ -246,7 +282,7 @@ export function ChannelCrossing() {
 
     { key: 'distance', label: 'DISTANCE', value: distance.toFixed(1), unit: 'km', sub: fr ? 'sur 50,45 km · Coquelles ↔ Folkestone' : 'of 50.45 km · Coquelles ↔ Folkestone', accent: 'text-sky-300', bar: progress, barColor: 'bg-sky-300' },
 
-    { key: 'time', label: fr ? 'TEMPS RESTANT' : 'TIME REMAINING', value: crossing.timeLabel, unit: 'min', sub: fr ? 'traversée type · 35 min' : 'typical crossing · 35 min', accent: 'text-amber-300', bar: 100 - progress, barColor: 'bg-amber-300' },
+    { key: 'time', label: fr ? 'TEMPS RESTANT' : 'TIME REMAINING', value: remainingTime, unit: 'min:s', sub: fr ? 'traversée type · 35 min' : 'typical crossing · 35 min', accent: 'text-amber-300', bar: 100 - progress, barColor: 'bg-amber-300' },
 
   ];
 
@@ -276,13 +312,11 @@ export function ChannelCrossing() {
 
         </span>
 
-        <span className="leading-tight"><span className="block text-sm font-extrabold tracking-[.18em]">GETLINK<span className="font-medium text-cyan-300"> / EUROTUNNEL</span></span><span className="block font-mono text-[10px] tracking-[.3em] text-slate-400">LESHUTTLE · CHANNEL CROSSING</span></span>
+        <span className="leading-tight"><span className="block text-sm font-extrabold tracking-[.12em]">Getlink<span className="font-medium text-cyan-300"> / Eurotunnel</span></span><span className="block font-mono text-[10px] tracking-[.2em] text-slate-400">LeShuttle · Channel Crossing</span></span>
 
       </a>
 
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
-
-        {showExperience && <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[11px] font-semibold ${netTone}`} role="status"><span aria-hidden="true">{glyph[crossing.network]}</span>{networkLabel}</span>}
 
         <div className="flex overflow-hidden rounded-full border border-white/15 font-mono text-[11px] font-bold" role="group" aria-label={text.language}>
 
@@ -307,7 +341,7 @@ export function ChannelCrossing() {
 
     {showExperience && <div className="journey-backdrop pointer-events-none fixed inset-0 z-0" aria-hidden="true"><div className="absolute inset-0 bg-gradient-to-b from-slate-950 via-slate-900 to-cyan-950" /><img src="/images/eurotunnel-portal.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-20" onError={(event) => { event.currentTarget.style.display = 'none'; }} /><div className="absolute inset-0 bg-slate-950/85" /></div>}
 
-    {showExperience && offline && <div className="relative z-10 w-full px-4 sm:px-6 lg:px-10 xl:px-14"><p className="rounded-xl border border-amber-300/30 bg-amber-300/10 px-4 py-2 text-sm text-amber-100" role="status">✓ {text.local}</p></div>}
+    {crossing.network !== 'online' && !toast && <div className={`fixed right-3 top-[4.75rem] z-40 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[10px] font-semibold shadow-lg backdrop-blur-md sm:right-6 ${netTone}`} role="status" aria-live="polite"><span aria-hidden="true">{glyph[crossing.network]}</span>{networkLabel}</div>}
 
     {!showExperience && <section className="relative z-10 flex min-h-[calc(100svh-5rem)] w-full items-center overflow-hidden px-4 py-8 sm:px-6 lg:px-10 xl:px-14">
 
@@ -427,7 +461,7 @@ export function ChannelCrossing() {
 
         </div>
 
-        {camera === 'profile' ? <TunnelScene progress={sceneProgress} language={lang} dark={crossing.dark} reduceMotion={crossing.reduceMotion} depth={sceneDepth} /> : <JourneyCanvas mode={camera} progress={sceneProgress} dark={crossing.dark} reduceMotion={crossing.reduceMotion} language={lang} isRunning={crossing.started} remaining={crossing.timeLabel} depth={sceneDepth} />}
+        {camera === 'profile' ? <TunnelScene progress={sceneProgress} language={lang} dark={crossing.dark} reduceMotion={crossing.reduceMotion} depth={sceneDepth} /> : <JourneyCanvas mode={camera} progress={sceneProgress} dark={crossing.dark} reduceMotion={crossing.reduceMotion} language={lang} isRunning={crossing.started} remaining={remainingTime} depth={sceneDepth} />}
 
       </div>
 
@@ -467,7 +501,7 @@ export function ChannelCrossing() {
 
         <div><span className="font-mono text-[11px] tracking-[.3em] text-cyan-300">{text.crossing.toUpperCase()}</span><h2 id="journey-heading" className="mt-1 text-xl font-extrabold sm:text-2xl">{text.journey}</h2></div>
 
-        <div className="text-right"><strong className="block font-mono text-3xl font-bold tabular-nums text-amber-300 sm:text-4xl">{crossing.timeLabel}</strong><span className="font-mono text-[10px] tracking-widest text-slate-400">{text.remaining.toUpperCase()}</span></div>
+        <div className="text-right"><strong className="block font-mono text-3xl font-bold tabular-nums text-amber-300 sm:text-4xl">{remainingTime}</strong><span className="font-mono text-[10px] tracking-widest text-slate-400">{text.remaining.toUpperCase()}</span></div>
 
       </div>
 
@@ -481,7 +515,7 @@ export function ChannelCrossing() {
 
           {milestones.map((m) => <span key={m.at} className="absolute top-[14px] h-4 w-0.5 -translate-x-1/2 bg-white/30" style={{ left: `${m.at}%` }} />)}
 
-          <input className="crossing-range absolute inset-x-0 top-0" type="range" min="0" max="100" step="1" value={Math.round(progress)} onChange={(event) => crossing.scrubTo(Number(event.target.value))} aria-label={fr ? 'Position sur la traversée, de Calais à Folkestone' : 'Crossing position, from Calais to Folkestone'} aria-valuetext={`${elapsedMin} minutes ${text.elapsed}; ${crossing.timeLabel} ${text.remaining}`} />
+          <input className="crossing-range absolute inset-x-0 top-0" type="range" min="0" max="100" step="1" value={Math.round(progress)} onChange={(event) => crossing.scrubTo(Number(event.target.value))} aria-label={fr ? 'Position sur la traversée, de Calais à Folkestone' : 'Crossing position, from Calais to Folkestone'} aria-valuetext={`${elapsedMin} minutes ${text.elapsed}; ${remainingTime} ${text.remaining}`} />
 
         </div>
 
@@ -517,11 +551,11 @@ export function ChannelCrossing() {
 
     </section>
 
-    <footer className="relative z-10 mt-6 flex w-full justify-between px-4 font-mono text-[10px] tracking-widest text-slate-500 sm:px-6"><span>CHANNEL CROSSING · LESHUTTLE</span><span>{text.localShort} <span className="text-emerald-400">●</span></span></footer>
+    <footer className="relative z-10 mt-6 flex w-full justify-between px-4 font-mono text-[10px] tracking-widest text-slate-500 sm:px-6"><span>Channel Crossing · LeShuttle</span><span>{text.localShort} <span className="text-emerald-400">●</span></span></footer>
 
     {/* Toast (top, never overlaps the demo panel) */}
 
-    {toast && <div key={toastKey} className="fixed inset-x-3 top-3 z-40 mx-auto flex max-w-xl animate-toast-in items-start gap-3 rounded-2xl border border-cyan-300/40 bg-[#0a2036]/95 px-4 py-3 text-sm shadow-glow backdrop-blur" role="status" aria-live="polite"><span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-400 text-xs font-bold text-slate-950">✓</span><span className="flex-1">{toast}</span><button className="text-lg leading-none text-slate-400 hover:text-white" onClick={() => setToast('')} aria-label={fr ? 'Fermer le message' : 'Dismiss message'}>×</button></div>}
+    {toast && <div key={toastKey} className={`fixed top-20 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 rounded-2xl border border-cyan-300/40 bg-[#0a2036]/95 px-4 py-3 text-sm text-slate-100 shadow-lg backdrop-blur sm:right-6 sm:w-auto ${crossing.reduceMotion ? 'transition-none' : 'transition-[transform,opacity] duration-300 ease-out'} ${toastVisible ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'}`} role="status" aria-live="polite"><span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-400 text-xs font-bold text-slate-950">✓</span><span className="flex-1">{toast}</span><button className="min-h-6 text-lg leading-none text-slate-400 hover:text-white" onClick={() => { setToastVisible(false); setToast(''); }} aria-label={fr ? 'Fermer la notification' : 'Dismiss notification'}>×</button></div>}
 
     {/* Demo controls */}
 

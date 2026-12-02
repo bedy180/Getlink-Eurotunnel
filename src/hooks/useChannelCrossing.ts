@@ -5,6 +5,7 @@ import type { CrossingEvent, Language, NetworkState } from '@/data/crossingData'
 import { TRIP_SECONDS } from '@/data/crossingData';
 
 type StoredState = { startedAt: number | null; elapsedBeforePause: number; language: Language; dark: boolean; reduceMotion: boolean; simulatedNetwork: NetworkState | null; languageOverride: Language | null; darkOverride: boolean | null };
+type NetworkConnection = { effectiveType?: string; rtt?: number; addEventListener?: (type: 'change', listener: () => void) => void; removeEventListener?: (type: 'change', listener: () => void) => void };
 const KEY = 'channel-crossing-state-v1';
 const defaults: StoredState = { startedAt: null, elapsedBeforePause: 0, language: 'fr', dark: false, reduceMotion: false, simulatedNetwork: null, languageOverride: null, darkOverride: null };
 
@@ -13,6 +14,7 @@ export function useChannelCrossing() {
   const [ready, setReady] = useState(false);
   const [tick, setTick] = useState(Date.now());
   const [browserOnline, setBrowserOnline] = useState(true);
+  const [connectionWeak, setConnectionWeak] = useState(false);
   const [vibrating, setVibrating] = useState(false);
 
   useEffect(() => {
@@ -21,7 +23,16 @@ export function useChannelCrossing() {
       if (raw) setStored({ ...defaults, ...JSON.parse(raw) });
     } catch { /* Keep the in-memory defaults if storage is unavailable. */ }
     setBrowserOnline(navigator.onLine);
+    const connection = (navigator as Navigator & { connection?: NetworkConnection; mozConnection?: NetworkConnection; webkitConnection?: NetworkConnection }).connection
+      ?? (navigator as Navigator & { mozConnection?: NetworkConnection }).mozConnection
+      ?? (navigator as Navigator & { webkitConnection?: NetworkConnection }).webkitConnection;
+    const updateConnection = () => setConnectionWeak(Boolean(connection && (
+      ['slow-2g', '2g'].includes(connection.effectiveType ?? '') || (connection.rtt ?? 0) > 800
+    )));
+    updateConnection();
+    connection?.addEventListener?.('change', updateConnection);
     setReady(true);
+    return () => connection?.removeEventListener?.('change', updateConnection);
   }, []);
   useEffect(() => {
     if (!ready) return;
@@ -37,7 +48,9 @@ export function useChannelCrossing() {
 
   const elapsed = Math.min(TRIP_SECONDS, stored.elapsedBeforePause + (stored.startedAt ? Math.max(0, (tick - stored.startedAt) / 1000) : 0));
   const progress = Math.min(100, (elapsed / TRIP_SECONDS) * 100);
-  const network: NetworkState = !browserOnline ? 'offline' : stored.simulatedNetwork ?? 'online';
+  const detectedNetwork: NetworkState = !browserOnline ? 'offline' : connectionWeak ? 'degraded' : 'online';
+  // Physical connectivity always takes priority over the demo simulator.
+  const network: NetworkState = detectedNetwork !== 'online' ? detectedNetwork : stored.simulatedNetwork ?? 'online';
   const patch = useCallback((changes: Partial<StoredState>) => setStored((current) => ({ ...current, ...changes })), []);
   useEffect(() => {
     const automaticLanguage: Language = progress >= 82 ? 'en' : 'fr';
