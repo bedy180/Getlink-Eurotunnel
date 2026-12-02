@@ -1,13 +1,25 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { COPY, EVENT_FEEDBACK, LOCALIZED_EVENT_LABELS, type CrossingEvent, type NetworkState } from '@/data/crossingData';
+import { COPY, EVENT_FEEDBACK, LOCALIZED_EVENT_LABELS, type CrossingEvent, type Language, type NetworkState } from '@/data/crossingData';
 import { useChannelCrossing } from '@/hooks/useChannelCrossing';
 import { FamilyBreak } from './FamilyBreak';
+import { TunnelScene } from './TunnelScene';
 
 const events: CrossingEvent[] = ['vibration', 'tunnel_dark', 'uk_control', 'french_side', 'family_break'];
 const networks: NetworkState[] = ['online', 'degraded', 'offline'];
-const glyph: Record<NetworkState, string> = { online: '●', degraded: '◒', offline: '○' };
+const glyph: Record<NetworkState, string> = { online: '●', degraded: '◐', offline: '○' };
+const TOTAL_KM = 50.45;
+const MAX_DEPTH = 75;
+const MAX_SPEED = 140;
+
+/** Depth: eases down to −75 m, stays near the bottom mid-crossing, then climbs back to the surface. */
+const depthAt = (p: number) => Math.round(MAX_DEPTH * Math.min(1, Math.max(0, Math.sin((Math.PI * p) / 100)) * 1.6));
+/** Speed: accelerates over the first 10 %, cruises at 140 km/h, brakes over the last 10 %. */
+const speedAt = (p: number) => Math.round(MAX_SPEED * Math.max(0, Math.min(1, p / 10, (100 - p) / 10)));
+
+const btnPrimary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-300 px-6 py-3.5 text-sm font-extrabold text-slate-950 shadow-glow transition hover:brightness-110 active:scale-[.98]';
+const btnGhost = 'inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-300/30 bg-white/5 px-5 py-3.5 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-300/10';
 
 export function ChannelCrossing() {
   const crossing = useChannelCrossing();
@@ -15,6 +27,7 @@ export function ChannelCrossing() {
   const [demoOpen, setDemoOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [toastKey, setToastKey] = useState(0);
+
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
 
@@ -55,16 +68,20 @@ export function ChannelCrossing() {
     })();
     return () => { cancelled = true; };
   }, []);
+
   useEffect(() => {
     if (!toast) return;
     const timeout = window.setTimeout(() => setToast(''), 5000);
     return () => window.clearTimeout(timeout);
   }, [toastKey, toast]);
+
   if (!crossing.ready) return <main className="crossing-shell" aria-busy="true" />;
-  const text = COPY[crossing.language];
-  const activeLanguage = crossing.language;
+
+  const lang: Language = crossing.language;
+  const fr = lang === 'fr';
+  const text = COPY[lang];
   const triggerEvent = (event: CrossingEvent) => {
-    const feedbackLanguage = event === 'uk_control' ? 'en' : event === 'french_side' ? 'fr' : activeLanguage;
+    const feedbackLanguage: Language = event === 'uk_control' ? 'en' : event === 'french_side' ? 'fr' : lang;
     const feedback = event === 'vibration' && crossing.reduceMotion
       ? (feedbackLanguage === 'fr' ? 'La réduction des animations est activée : l’effet de vibration a été ignoré.' : 'Reduce motion is on, so the vibration animation was skipped.')
       : EVENT_FEEDBACK[feedbackLanguage][event];
@@ -73,19 +90,133 @@ export function ChannelCrossing() {
     if (event === 'family_break') setOpen(true);
     else crossing.runEvent(event);
   };
+
   const offline = crossing.network === 'offline';
   const networkLabel = crossing.network === 'online' ? text.online : crossing.network === 'degraded' ? text.degraded : text.offline;
+  const progress = crossing.progress;
+  const depth = depthAt(progress);
+  const speed = speedAt(progress);
+  const distance = (TOTAL_KM * progress) / 100;
+  const elapsedMin = Math.floor(crossing.elapsed / 60);
+  const netTone = offline ? 'border-amber-400/40 bg-amber-400/10 text-amber-200' : crossing.network === 'degraded' ? 'border-yellow-300/40 bg-yellow-300/10 text-yellow-100' : 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200';
 
-  return <main className={`crossing-shell ${crossing.dark ? 'theme-dark' : ''} ${crossing.vibrating ? 'vibration' : ''} ${crossing.reduceMotion ? 'reduce-motion' : ''}`}>
-    <header className="site-header"><a className="brand" href="#home" aria-label="Channel Crossing home"><span className="brand-mark"><span></span><span></span><span></span></span><span>channel<span className="brand-light">crossing</span></span></a><div className="header-right"><span className="header-duration"><span className="live-dot"></span>{text.duration} <span>·</span> {text.onboard}</span><button className="header-cta" onClick={() => setOpen(true)}>{text.family}<span>↗</span></button></div></header>
-    <div className={`network-banner ${offline ? 'banner-offline' : crossing.network === 'degraded' ? 'banner-degraded' : ''}`} role="status"><span className="network-icon">{glyph[crossing.network]}</span><span><strong>{networkLabel}</strong><span className="banner-copy"> {text.local}</span></span><span className="banner-check">✓</span></div>
-    <section id="home" className="hero"><div className="hero-copy"><span className="eyebrow"><span className="eyebrow-line"></span>{text.eyebrow}</span><h1>{crossing.language === 'fr' ? <>La Manche,<br/><em>en toute sérénité.</em></> : <>Cross the Channel,<br/><em>calmly.</em></>}</h1><p>{text.subtitle}</p><div className="hero-actions"><button className="button-primary" onClick={crossing.started ? crossing.reset : crossing.start}>{crossing.started ? (crossing.language === 'fr' ? '↺ Recommencer' : '↺ Start again') : (crossing.language === 'fr' ? 'Commencer la traversée' : 'Start crossing')} {!crossing.started && <span>→</span>}</button><button className="text-button" onClick={() => setOpen(true)}><span className="play-icon">▶</span>{crossing.language === 'fr' ? 'Une pause en famille' : 'Family break'}</button></div></div>
-      <div className={`crossing-art ${crossing.dark ? 'art-undersea' : ''}`} role="img" aria-label={crossing.language === 'fr' ? 'Illustration de la traversée de la Manche' : 'Illustration of the Channel crossing'}><div className="art-sky"></div><div className="sun"></div><div className="far-shore"></div><div className="sea sea-back animate-channel-wave"></div><div className="sea sea-front animate-channel-wave"></div><div className="tunnel-glow"></div><div className="light-particles"><i className="animate-particle-drift"></i><i className="animate-particle-drift"></i><i className="animate-particle-drift"></i><i className="animate-particle-drift"></i><i className="animate-particle-drift"></i></div><div className="route route-left"></div><div className="route route-right"></div><div className="ferry animate-vessel-bob" style={{ left: `${12 + crossing.progress * .76}%` }}><div className="ferry-windows"></div><div className="ferry-hull"></div><div className="ferry-wake"></div></div><div className="coast-label france-label"><span></span>FRANCE</div><div className="coast-label uk-label">{crossing.language === 'fr' ? 'ROYAUME-UNI' : 'UNITED KINGDOM'}<span></span></div><div className="art-caption">{crossing.language === 'fr' ? 'PAS-DE-CALAIS · MANCHE' : 'PAS-DE-CALAIS · ENGLISH CHANNEL'}</div><div className="art-badge"><span>35</span><small>{crossing.language === 'fr' ? <>MIN<br/>TRAVERSÉE</> : <>MIN<br/>CROSSING</>}</small></div></div></section>
-    <section className="journey-card" aria-labelledby="journey-heading"><div className="journey-top"><div><span className="eyebrow"><span className="journey-pulse"></span>{text.crossing}</span><h2 id="journey-heading">{text.journey}</h2></div><div className="time-remaining"><strong>{crossing.timeLabel}</strong><span>{text.remaining}</span></div></div><div className="timeline-wrap"><div className="milestone-captions"><span>{crossing.language === 'fr' ? 'Départ' : 'Departure'}</span><span>{crossing.language === 'fr' ? 'Sous la mer' : 'Undersea'}</span><span>{crossing.language === 'fr' ? 'Contrôle UK' : 'UK control'}</span><span>{crossing.language === 'fr' ? 'Arrivée' : 'Arrival'}</span></div><div className="progress-track"><span style={{ width: `${crossing.progress}%` }}></span><i className="progress-marker" style={{ left: `${crossing.progress}%` }}></i><input type="range" min="0" max="100" step="1" value={Math.round(crossing.progress)} onChange={(event) => crossing.scrubTo(Number(event.target.value))} aria-label={crossing.language === 'fr' ? 'Position sur la traversée, de Calais à Folkestone' : 'Crossing position, from Calais to Folkestone'} aria-valuetext={`${Math.floor(crossing.elapsed / 60)} minutes ${text.elapsed}; ${crossing.timeLabel} ${text.remaining}`} /></div><div className="timeline-controls"><span>{text.scrubHint}</span>{crossing.hasMilestoneOverrides && <button onClick={crossing.useAutomaticMilestones}>{text.automatic}</button>}</div></div><div className="journey-bottom"><div className="destination"><span className="destination-dot origin"></span><span><b>{text.from}</b><small>FRANCE</small></span></div><div className="journey-meta"><span>{Math.floor(crossing.elapsed / 60)} min {text.elapsed}</span><span className="journey-line"></span><span>{Math.round(crossing.progress)}% {text.complete}</span></div><div className="destination destination-end"><span className="destination-dot finish"></span><span><b>{text.to}</b><small>{crossing.language === 'fr' ? 'ROYAUME-UNI' : 'UNITED KINGDOM'}</small></span></div></div></section>
-    <section className="comfort-strip"><div className="comfort-icon">✳</div><div><strong>{crossing.language === 'fr' ? 'À bord, à votre façon.' : 'Make yourself at home.'}</strong><p>{text.status}</p></div><button className={`motion-toggle ${crossing.reduceMotion ? 'motion-on' : ''}`} aria-pressed={crossing.reduceMotion} onClick={crossing.toggleMotion}><span className="toggle-track"><i></i></span><span>{text.motion}</span></button></section>
-    <footer className="site-footer"><span>✳ <b>CHANNEL CROSSING</b> <span className="footer-muted">· LE SHUTTLE EXPERIENCE</span></span><span>{text.localShort} <span className="footer-dot">●</span></span></footer>
-    <aside className={`demo-panel ${demoOpen ? 'demo-expanded' : 'demo-collapsed'}`}><button className="demo-toggle" aria-expanded={demoOpen} aria-label={demoOpen ? text.hideControls : text.showControls} onClick={() => setDemoOpen(!demoOpen)}><span className="demo-sliders">☷</span>{demoOpen && <span>{text.controls}</span>}<span className="demo-tag">DEMO</span><span className="demo-chevron">{demoOpen ? '−' : '+'}</span></button>{demoOpen && <div className="demo-content"><span className="demo-label">{crossing.language === 'fr' ? 'ÉVÉNEMENTS' : 'EVENTS'}</span><div className="demo-events">{events.map((event) => <button key={event} onClick={() => triggerEvent(event)}>{LOCALIZED_EVENT_LABELS[crossing.language][event]}</button>)}</div><span className="demo-label network-label">{text.network}</span><div className="network-options">{networks.map((network) => <button key={network} aria-pressed={crossing.network === network} className={crossing.network === network ? 'selected-network' : ''} onClick={() => crossing.setNetwork(network)}><span>{glyph[network]}</span>{network === 'online' ? text.online : network === 'degraded' ? text.degraded : text.offline}</button>)}</div><button className="network-auto" onClick={() => crossing.setNetwork(null)}>{crossing.language === 'fr' ? 'Utiliser le vrai état du réseau' : 'Use real network status'} · {crossing.network === 'offline' && !navigator.onLine ? (crossing.language === 'fr' ? 'réellement hors ligne' : 'actually offline') : (crossing.language === 'fr' ? 'simulé' : 'simulated')}</button></div>}</aside>
-    {toast && <div key={toastKey} className="event-toast" role="status" aria-live="polite"><span>✓</span>{toast}<button onClick={() => setToast('')} aria-label={crossing.language === 'fr' ? 'Fermer le message' : 'Dismiss message'}>×</button></div>}
-    {open && <FamilyBreak language={crossing.language} onClose={() => setOpen(false)} />}
+  const telemetry = [
+    { key: 'depth', label: fr ? 'PROFONDEUR' : 'DEPTH', value: depth > 0 ? `−${depth}` : '0', unit: 'm', sub: fr ? 'max. −75 m sous la mer' : 'max. −75 m below sea level', accent: 'text-cyan-300', bar: (depth / MAX_DEPTH) * 100, barColor: 'bg-cyan-300' },
+    { key: 'speed', label: fr ? 'VITESSE' : 'SPEED', value: String(speed), unit: 'km/h', sub: fr ? 'jusqu’à 140 km/h' : 'up to 140 km/h', accent: 'text-emerald-300', bar: (speed / MAX_SPEED) * 100, barColor: 'bg-emerald-300' },
+    { key: 'distance', label: 'DISTANCE', value: distance.toFixed(1), unit: 'km', sub: fr ? 'sur 50,45 km · Coquelles ↔ Folkestone' : 'of 50.45 km · Coquelles ↔ Folkestone', accent: 'text-sky-300', bar: progress, barColor: 'bg-sky-300' },
+    { key: 'time', label: fr ? 'TEMPS RESTANT' : 'TIME REMAINING', value: crossing.timeLabel, unit: 'min', sub: fr ? 'traversée type · 35 min' : 'typical crossing · 35 min', accent: 'text-amber-300', bar: 100 - progress, barColor: 'bg-amber-300' },
+  ];
+  const milestones = [
+    { at: 0, label: fr ? 'Départ' : 'Departure' },
+    { at: 22, label: fr ? 'Sous la mer' : 'Undersea' },
+    { at: 82, label: fr ? 'Contrôle UK' : 'UK control' },
+    { at: 100, label: fr ? 'Arrivée' : 'Arrival' },
+  ];
+
+  return <main className={`crossing-shell pb-28 ${crossing.dark ? 'theme-dark' : ''} ${crossing.vibrating ? 'vibration' : ''} ${crossing.reduceMotion ? 'reduce-motion' : ''}`}>
+    {/* Header */}
+    <header className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+      <a className="flex items-center gap-3" href="#home" aria-label="Getlink LeShuttle">
+        <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-teal-300 shadow-glow" aria-hidden="true">
+          <svg viewBox="0 0 24 24" className="h-6 w-6 text-slate-950" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M3 18a9 9 0 0 1 18 0" /><path d="M7 18a5 5 0 0 1 10 0" /><path d="M2 21h20" /></svg>
+        </span>
+        <span className="leading-tight"><span className="block text-sm font-extrabold tracking-[.18em]">GETLINK<span className="font-medium text-cyan-300"> / EUROTUNNEL</span></span><span className="block font-mono text-[10px] tracking-[.3em] text-slate-400">LESHUTTLE · CHANNEL CROSSING</span></span>
+      </a>
+      <div className="flex items-center gap-2 sm:gap-3">
+        <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[11px] font-semibold ${netTone}`} role="status"><span aria-hidden="true">{glyph[crossing.network]}</span>{networkLabel}</span>
+        <div className="flex overflow-hidden rounded-full border border-white/15 font-mono text-[11px] font-bold" role="group" aria-label={text.language}>
+          {(['fr', 'en'] as Language[]).map((code) => <button key={code} aria-pressed={lang === code} onClick={() => crossing.setLanguage(code)} className={`px-3 py-1.5 transition ${lang === code ? 'bg-cyan-300 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}>{code.toUpperCase()}</button>)}
+        </div>
+      </div>
+    </header>
+
+    {offline && <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6"><p className="rounded-xl border border-amber-300/30 bg-amber-300/10 px-4 py-2 text-sm text-amber-100" role="status">✓ {text.local}</p></div>}
+
+    {/* Hero */}
+    <section id="home" className="relative z-10 mx-auto max-w-6xl px-4 pt-4 sm:px-6 sm:pt-8">
+      <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
+        <div className="max-w-2xl">
+          <span className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[.3em] text-cyan-300"><span className="h-px w-8 bg-cyan-300" />{text.crossing.toUpperCase()}</span>
+          <h1 className="mt-3 text-4xl font-black leading-[1.05] tracking-tight sm:text-6xl">{fr ? <>La Manche,<br /><span className="bg-gradient-to-r from-cyan-300 via-teal-200 to-amber-200 bg-clip-text text-transparent">par le rail.</span></> : <>Across the Channel,<br /><span className="bg-gradient-to-r from-cyan-300 via-teal-200 to-amber-200 bg-clip-text text-transparent">by rail.</span></>}</h1>
+          <p className="mt-4 max-w-xl text-base text-slate-300 sm:text-lg">{fr ? '35 minutes à bord de la navette électrique, 75 mètres sous le niveau de la mer.' : '35 minutes aboard the electric shuttle, up to 75 metres below sea level.'}</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <button className={btnPrimary} onClick={crossing.started ? crossing.reset : crossing.start}>{crossing.started ? `↺ ${text.reset}` : <>{text.start} <span aria-hidden="true">→</span></>}</button>
+          <button className={btnGhost} onClick={() => setOpen(true)}>🎲 {text.family}</button>
+        </div>
+      </div>
+
+      {/* Telemetry strip */}
+      <section className="glass mt-6 grid grid-cols-2 overflow-hidden rounded-2xl lg:grid-cols-4" aria-label={fr ? 'Télémétrie simulée du trajet' : 'Simulated crossing telemetry'}>
+        {telemetry.map((cell, i) => <article key={cell.key} className={`relative p-4 sm:p-5 ${i % 2 === 1 ? 'border-l border-white/10' : ''} ${i > 1 ? 'border-t border-white/10 lg:border-t-0' : ''} ${i > 0 ? 'lg:border-l lg:border-white/10' : ''}`}>
+          <p className="font-mono text-[10px] tracking-[.25em] text-slate-400">{cell.label}</p>
+          <p className={`mt-1 flex items-baseline gap-1.5 font-mono font-bold tabular-nums ${cell.accent}`}><span className="text-3xl sm:text-4xl">{cell.value}</span><span className="text-sm text-slate-400">{cell.unit}</span></p>
+          <p className="mt-1 truncate text-[11px] text-slate-400">{cell.sub}</p>
+          <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/10"><span className={`block h-full rounded-full ${cell.barColor} transition-all duration-700`} style={{ width: `${cell.bar}%` }} /></div>
+        </article>)}
+      </section>
+      <p className="mt-2 text-[11px] text-slate-500">{fr ? 'Simulation pédagogique liée au curseur — aucune donnée de localisation en temps réel.' : 'Illustrative simulation linked to the slider — no live train location data.'}</p>
+
+      {/* Tunnel scene */}
+      <div className="shake-target tunnel-frame mt-5 overflow-hidden rounded-2xl border border-cyan-300/20 bg-[#040b16] p-2 shadow-[0_20px_80px_rgba(0,0,0,.5)] transition-shadow sm:p-3">
+        <div className="mb-2 flex items-center justify-between px-2 pt-1 font-mono text-[10px] tracking-[.25em] text-slate-400"><span>{fr ? 'PROFIL GÉOLOGIQUE · SCHÉMA' : 'GEOLOGICAL PROFILE · SCHEMATIC'}</span><span className="flex items-center gap-2 text-cyan-300"><i className={`inline-block h-2 w-2 rounded-full ${crossing.started ? 'bg-emerald-400 animate-rail-pulse' : 'bg-slate-500'}`} />{crossing.started ? (fr ? 'EN COURS' : 'RUNNING') : (fr ? 'PRÊT' : 'READY')}</span></div>
+        <TunnelScene progress={progress} language={lang} dark={crossing.dark} reduceMotion={crossing.reduceMotion} depth={depth} />
+      </div>
+    </section>
+
+    {/* Journey slider */}
+    <section className="glass relative z-10 mx-auto mt-6 max-w-6xl rounded-2xl p-5 sm:p-6" style={{ width: 'calc(100% - 2rem)' }} aria-labelledby="journey-heading">
+      <div className="flex items-end justify-between gap-4">
+        <div><span className="font-mono text-[11px] tracking-[.3em] text-cyan-300">{text.crossing.toUpperCase()}</span><h2 id="journey-heading" className="mt-1 text-xl font-extrabold sm:text-2xl">{text.journey}</h2></div>
+        <div className="text-right"><strong className="block font-mono text-3xl font-bold tabular-nums text-amber-300 sm:text-4xl">{crossing.timeLabel}</strong><span className="font-mono text-[10px] tracking-widest text-slate-400">{text.remaining.toUpperCase()}</span></div>
+      </div>
+      <div className="relative mt-6 px-3">
+        <div className="relative h-11">
+          <div className="absolute inset-x-0 top-[18px] h-2 rounded-full bg-white/10" />
+          <div className="absolute left-0 top-[18px] h-2 rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 shadow-glow" style={{ width: `${progress}%` }} />
+          {milestones.map((m) => <span key={m.at} className="absolute top-[14px] h-4 w-0.5 -translate-x-1/2 bg-white/30" style={{ left: `${m.at}%` }} />)}
+          <input className="crossing-range absolute inset-x-0 top-0" type="range" min="0" max="100" step="1" value={Math.round(progress)} onChange={(event) => crossing.scrubTo(Number(event.target.value))} aria-label={fr ? 'Position sur la traversée, de Calais à Folkestone' : 'Crossing position, from Calais to Folkestone'} aria-valuetext={`${elapsedMin} minutes ${text.elapsed}; ${crossing.timeLabel} ${text.remaining}`} />
+        </div>
+        <div className="relative mt-1 h-5 font-mono text-[10px] text-slate-400">
+          {milestones.map((m) => <span key={m.at} className={`absolute whitespace-nowrap ${m.at === 0 ? '' : m.at === 100 ? '-translate-x-full' : '-translate-x-1/2'}`} style={{ left: `${m.at}%` }}>{m.label}</span>)}
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-300">
+        <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-emerald-300" /><b>{text.from}</b><small className="font-mono text-slate-500">FR</small></span>
+        <span className="font-mono text-xs text-slate-400">{elapsedMin} min {text.elapsed} · {Math.round(progress)}% {text.complete} · <i className="not-italic text-slate-500">{text.scrubHint}</i></span>
+        <span className="flex items-center gap-2"><small className="font-mono text-slate-500">UK</small><b>{text.to}</b><span className="h-2.5 w-2.5 rounded-full bg-amber-300" /></span>
+      </div>
+      {crossing.hasMilestoneOverrides && <button className="mt-3 text-xs font-semibold text-cyan-300 underline-offset-2 hover:underline" onClick={crossing.useAutomaticMilestones}>{text.automatic}</button>}
+    </section>
+
+    {/* Comfort strip */}
+    <section className="glass relative z-10 mx-auto mt-4 flex max-w-6xl flex-wrap items-center gap-4 rounded-2xl p-4 sm:p-5" style={{ width: 'calc(100% - 2rem)' }}>
+      <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-400/15 text-emerald-300" aria-hidden="true">✳</span>
+      <div className="min-w-[200px] flex-1"><strong className="block">{fr ? 'À bord, à votre façon.' : 'Make yourself at home.'}</strong><p className="text-sm text-slate-400">{text.status}</p></div>
+      <button className="flex items-center gap-3 rounded-full border border-white/15 px-4 py-2 text-sm font-semibold transition hover:bg-white/5" aria-pressed={crossing.reduceMotion} onClick={crossing.toggleMotion}>
+        <span className={`relative h-5 w-9 rounded-full transition ${crossing.reduceMotion ? 'bg-cyan-300' : 'bg-white/20'}`}><i className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${crossing.reduceMotion ? 'left-[18px]' : 'left-0.5'}`} /></span>{text.motion}
+      </button>
+    </section>
+    <footer className="relative z-10 mx-auto mt-6 flex max-w-6xl justify-between px-4 font-mono text-[10px] tracking-widest text-slate-500 sm:px-6"><span>CHANNEL CROSSING · LESHUTTLE</span><span>{text.localShort} <span className="text-emerald-400">●</span></span></footer>
+
+    {/* Toast (top, never overlaps the demo panel) */}
+    {toast && <div key={toastKey} className="fixed inset-x-3 top-3 z-40 mx-auto flex max-w-xl animate-toast-in items-start gap-3 rounded-2xl border border-cyan-300/40 bg-[#0a2036]/95 px-4 py-3 text-sm shadow-glow backdrop-blur" role="status" aria-live="polite"><span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-400 text-xs font-bold text-slate-950">✓</span><span className="flex-1">{toast}</span><button className="text-lg leading-none text-slate-400 hover:text-white" onClick={() => setToast('')} aria-label={fr ? 'Fermer le message' : 'Dismiss message'}>×</button></div>}
+
+    {/* Demo controls */}
+    <aside className="fixed bottom-3 right-3 z-30 w-[min(22rem,calc(100vw-1.5rem))]">
+      <div className="overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#071a2e]/95 shadow-[0_10px_50px_rgba(0,0,0,.6)] backdrop-blur">
+        <button className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold" aria-expanded={demoOpen} aria-label={demoOpen ? text.hideControls : text.showControls} onClick={() => setDemoOpen(!demoOpen)}>
+          <span aria-hidden="true">☷</span><span className="flex-1">{text.controls}</span><span className="rounded bg-amber-300/20 px-1.5 py-0.5 font-mono text-[9px] tracking-widest text-amber-200">DEMO</span><span className="w-4 text-center text-cyan-300" aria-hidden="true">{demoOpen ? '−' : '+'}</span>
+        </button>
+        {demoOpen && <div className="max-h-[60vh] space-y-3 overflow-y-auto border-t border-white/10 p-4">
+          <span className="font-mono text-[10px] tracking-[.25em] text-slate-400">{fr ? 'ÉVÉNEMENTS' : 'EVENTS'}</span>
+          <div className="grid gap-2">{events.map((event) => <button key={event} className="rounded-xl border border-cyan-300/20 bg-white/[0.04] px-3 py-2.5 text-left text-sm font-semibold transition hover:border-cyan-300/60 hover:bg-cyan-300/10" onClick={() => triggerEvent(event)}>{LOCALIZED_EVENT_LABELS[lang][event]}</button>)}</div>
+          <span className="block font-mono text-[10px] tracking-[.25em] text-slate-400">{text.network.toUpperCase()}</span>
+          <div className="grid grid-cols-3 gap-2">{networks.map((network) => <button key={network} aria-pressed={crossing.network === network} className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${crossing.network === network ? 'border-cyan-300 bg-cyan-300/20 text-cyan-50' : 'border-white/10 text-slate-300 hover:bg-white/5'}`} onClick={() => crossing.setNetwork(network)}><span aria-hidden="true">{glyph[network]}</span> {network === 'online' ? text.online : network === 'degraded' ? text.degraded : text.offline}</button>)}</div>
+          <button className="w-full text-left text-xs text-cyan-300 underline-offset-2 hover:underline" onClick={() => crossing.setNetwork(null)}>{fr ? 'Utiliser le vrai état du réseau' : 'Use real network status'} · {crossing.network === 'offline' && !navigator.onLine ? (fr ? 'réellement hors ligne' : 'actually offline') : (fr ? 'simulé' : 'simulated')}</button>
+        </div>}
+      </div>
+    </aside>
+    {open && <FamilyBreak language={lang} onClose={() => setOpen(false)} />}
   </main>;
 }

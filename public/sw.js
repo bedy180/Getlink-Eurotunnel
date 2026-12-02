@@ -1,6 +1,11 @@
-const CACHE = 'channel-crossing-shell-v2';
+const CACHE = 'channel-crossing-shell-v3';
+const IS_LOCAL_DEV = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
 
 self.addEventListener('install', (event) => {
+  if (IS_LOCAL_DEV) {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     const response = await fetch('/', { cache: 'reload' });
@@ -23,6 +28,15 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  if (IS_LOCAL_DEV) {
+    event.waitUntil((async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((key) => key.startsWith('channel-crossing-shell-')).map((key) => caches.delete(key)));
+      await self.registration.unregister();
+      await self.clients.claim();
+    })());
+    return;
+  }
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((key) => key.startsWith('channel-crossing-shell-') && key !== CACHE).map((key) => caches.delete(key)));
@@ -31,6 +45,8 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  // Never serve cached HTML or build assets from a production worker on localhost.
+  if (IS_LOCAL_DEV) return;
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
