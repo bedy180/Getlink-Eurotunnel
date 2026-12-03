@@ -14,6 +14,7 @@ export function useChannelCrossing() {
   const [ready, setReady] = useState(false);
   const [tick, setTick] = useState(Date.now());
   const [browserOnline, setBrowserOnline] = useState(true);
+  const [reachable, setReachable] = useState<NetworkState>('online');
   const [vibrating, setVibrating] = useState(false);
 
   useEffect(() => {
@@ -36,6 +37,21 @@ export function useChannelCrossing() {
     window.addEventListener('online', online); window.addEventListener('offline', offline);
     return () => { window.removeEventListener('online', online); window.removeEventListener('offline', offline); };
   }, []);
+  // navigator.onLine stays true on a phone with no signal in the tunnel, so ask the server itself.
+  // HEAD skips the service worker cache; slow answers count as a weak signal.
+  useEffect(() => {
+    const check = async () => {
+      const t0 = performance.now();
+      try {
+        await fetch('/', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(6000) });
+        setReachable(performance.now() - t0 > 2500 ? 'degraded' : 'online');
+      } catch { setReachable('offline'); }
+    };
+    check();
+    const id = window.setInterval(check, 10000);
+    window.addEventListener('online', check);
+    return () => { window.clearInterval(id); window.removeEventListener('online', check); };
+  }, []);
   useEffect(() => {
     if (!stored.startedAt) return;
     const id = window.setInterval(() => setTick(Date.now()), 1000);
@@ -44,7 +60,7 @@ export function useChannelCrossing() {
 
   const elapsed = stored.startedAt ? Math.min(TRIP_SECONDS, Math.max(0, (tick - stored.startedAt) / 1000)) : 0;
   const progress = elapsed / TRIP_SECONDS;
-  const network: NetworkState = !browserOnline ? 'offline' : stored.simulatedNetwork ?? 'online';
+  const network: NetworkState = !browserOnline ? 'offline' : stored.simulatedNetwork ?? reachable;
   const patch = useCallback((changes: Partial<StoredState>) => setStored((current) => ({ ...current, ...changes })), []);
   const remainingSeconds = Math.max(0, Math.ceil(TRIP_SECONDS - elapsed));
   const timeLabel = useMemo(() => `${Math.floor(remainingSeconds / 60).toString().padStart(2, '0')}:${(remainingSeconds % 60).toString().padStart(2, '0')}`, [remainingSeconds]);
