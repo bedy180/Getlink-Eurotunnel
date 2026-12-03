@@ -40,7 +40,7 @@ export function Hud({ t, lang, network, reduceMotion, found, autoplay, live, onL
     {/* Top bar */}
     <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-3 px-4 pt-4 sm:px-6 lg:px-8">
       <a href="#act-hero" onClick={(e) => { e.preventDefault(); scrollToAct(0, { duration: 2.6 }); }} className="pointer-events-auto flex items-center gap-3" aria-label="Getlink · Eurotunnel · LeShuttle">
-        <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true"><rect width="40" height="40" fill="rgb(var(--ink))" /><path d="M9 30V21a11 11 0 0 1 22 0v9" fill="none" stroke="rgb(var(--bg))" strokeWidth="2.4" /><path d="M15 30v-8a5 5 0 0 1 10 0v8" fill="none" stroke="rgb(var(--accent))" strokeWidth="2.4" /></svg>
+        <img src="/icon.svg" alt="" width={40} height={40} className="h-10 w-10 shrink-0" />
         <span className="hidden leading-tight sm:block"><span className="label block !text-[10px]">Getlink · Eurotunnel</span><span className="block text-[15px] font-bold tracking-tight">LeShuttle <span className="font-normal text-ink2">/ {t.brand}</span></span></span>
       </a>
       <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">

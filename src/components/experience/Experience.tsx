@@ -15,7 +15,7 @@ import { Anchors, EventsPanel, Loader, NetworkBanner, Toast } from './Overlays';
 const World = dynamic(() => import('@/components/scene/World'), { ssr: false });
 const MARKERS_KEY = 'channel-crossing-markers-v1';
 const AUTOPLAY_SECONDS = 130; // whole crossing, start to finish
-const CACHE = 'channel-crossing-shell-v5';
+const CACHE = 'channel-crossing-shell-v6';
 
 type Fired = CrossingEvent | 'tunnel_light';
 
