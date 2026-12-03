@@ -23,6 +23,9 @@ export function useChannelCrossing() {
       const raw = localStorage.getItem(KEY);
       if (raw) next = { ...next, ...JSON.parse(raw) };
     } catch { /* Keep the in-memory defaults if storage is unavailable. */ }
+    // ?lang=en from the museum's link wins over the saved language.
+    const asked = new URLSearchParams(location.search).get('lang');
+    if (asked === 'fr' || asked === 'en') next.language = asked;
     setStored(next);
     setBrowserOnline(navigator.onLine);
     setReady(true);

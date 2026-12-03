@@ -341,7 +341,14 @@ export function Story({ t, lang, reduce, offline, offlineReady, storage, found, 
             </ul>
           </div>
         </div>
-        <p className="mt-14 max-w-[60ch] text-[13px] leading-relaxed text-ink2">{t.arrival.credit}</p>
+        <div className="mt-14 max-w-[60ch] border-l-4 border-accent pl-4">
+          <p className="label">{t.arrival.museum[0]}</p>
+          <p className="mt-2 text-[16px] leading-relaxed">{t.arrival.museum[1]}</p>
+          {offline
+            ? <p className="mt-2 text-[14px] text-ink2">{t.arrival.museum[2]} <span className="label !text-[10px]">· {t.network.linkOffline}</span></p>
+            : <a className="mt-2 inline-flex min-h-[44px] items-center gap-2 font-bold underline decoration-ink/30 underline-offset-4 hover:decoration-ink" href={lang === 'en' ? 'https://musee-2046.vercel.app/en' : 'https://musee-2046.vercel.app'} target="_blank" rel="noreferrer">{t.arrival.museum[2]} <span aria-hidden="true">→</span></a>}
+        </div>
+        <p className="mt-8 max-w-[60ch] text-[13px] leading-relaxed text-ink2">{t.arrival.credit}</p>
       </div>
     </section>
   </div>;

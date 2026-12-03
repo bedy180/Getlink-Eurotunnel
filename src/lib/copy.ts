@@ -75,6 +75,7 @@ const fr = {
     figures: 'Eurotunnel en chiffres',
     stats: [['2 682', 'salariés'], ['1,163 M', 'camions transportés'], ['2,234 M', 'voitures transportées'], ['52,4 %', 'du marché des voitures']],
     sources: 'Sources',
+    museum: ['Au Musée 2046', 'Notre musée des réussites de l’Humanité expose le tunnel dans sa frise : depuis 2022, il transporte aussi l’électricité entre les deux pays.', 'Visiter le musée'],
     credit: 'Nuit de l’Info 2026 · Défi Getlink — Eurotunnel. Données illustratives, aucune position de train en temps réel.',
   },
   events: {
@@ -184,6 +185,7 @@ const en: Copy = {
     figures: 'Eurotunnel in figures',
     stats: [['2,682', 'employees'], ['1.163 M', 'trucks carried'], ['2.234 M', 'cars carried'], ['52.4%', 'of the car market']],
     sources: 'Sources',
+    museum: ['At Musée 2046', 'Our museum of humanity’s achievements features the tunnel on its timeline: since 2022 it has carried electricity between the two countries too.', 'Visit the museum'],
     credit: 'Nuit de l’Info 2026 · Getlink — Eurotunnel challenge. Illustrative data, no live train position.',
   },
   events: {
